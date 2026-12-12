@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RaspiSolar – La Pobla</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- Chart.js draws the charts in the browser. Pinned version, loaded from the jsDelivr CDN. -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main class="viz-root">
+    <header class="page-head">
+      <h1>RaspiSolar – battery &amp; solar</h1>
+      <p class="sub" id="status-line">Loading…</p>
+    </header>
+
+    <!-- Warning shown when the newest reading is older than 20 minutes -->
+    <div id="stale-warning" class="stale" hidden role="alert">
+      <span class="stale-icon" aria-hidden="true">⚠</span>
+      <span id="stale-text"></span>
+    </div>
+
+    <section aria-labelledby="now-title">
+      <h2 id="now-title">Now</h2>
+      <div class="tiles" id="tiles"></div>
+    </section>
+
+    <section aria-labelledby="hist-title">
+      <div class="hist-head">
+        <h2 id="hist-title">History</h2>
+        <div class="ranges" role="group" aria-label="Time range" id="ranges">
+          <button data-range="24h" aria-pressed="true">24 h</button>
+          <button data-range="7d" aria-pressed="false">7 days</button>
+          <button data-range="30d" aria-pressed="false">30 days</button>
+          <button data-range="1y" aria-pressed="false">1 year</button>
+          <button data-range="all" aria-pressed="false">All</button>
+        </div>
+      </div>
+      <p class="sub" id="bucket-note"></p>
+      <div class="charts" id="charts"></div>
+    </section>
+
+    <footer class="sub">Data from a Raspberry Pi, synced to the cloud every 5 minutes. Page refreshes itself every 5 minutes. Times in Spanish time (Europe/Madrid).</footer>
+  </main>
+</body>
+</html>
