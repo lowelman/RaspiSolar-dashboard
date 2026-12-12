@@ -140,14 +140,23 @@ async function loadNow() {
 
 const css = (name) => getComputedStyle(document.querySelector(".viz-root")).getPropertyValue(name).trim();
 
-// Chart definitions: which function feeds it and which columns it shows. One unit per chart.
+// Chart definitions: which function feeds it and which columns it shows.
+// Each series: [column, label, color variable from style.css, optional extras]
+// onOff: the column is 0/1 (heater) - drawn as steps and shown as "on"/"off"
 const CHARTS = [
-  { id: "temp",  title: "Battery temperature (°C)", fn: "bat_history",     series: [["temp1", "Sensor 1"], ["temp2", "Sensor 2"]], digits: 1 },
-  { id: "batv",  title: "Battery voltage (V)",      fn: "charger_history", series: [["bat_v", "Battery voltage"]], digits: 2 },
-  { id: "bata",  title: "Battery current (A)",      fn: "charger_history", series: [["bat_a", "Battery current"]], digits: 2 },
-  { id: "power", title: "Solar charge power (W)",   fn: "charger_history", series: [["charge_p", "Solar power"]], digits: 0 },
-  { id: "panv",  title: "Solar panel voltage (V)",  fn: "charger_history", series: [["panel_v", "Panel voltage"]], digits: 1 },
+  { id: "temp",  title: "Battery temperature (°C) and heater (0 = off, 1 = on)", fn: "bat_history", digits: 1,
+    series: [["temp1", "Sensor 1", "--green"], ["temp2", "Sensor 2", "--orange"], ["heater", "Heater", "--blue", { onOff: true }]] },
+  { id: "batv",  title: "Battery voltage (V)",      fn: "charger_history", series: [["bat_v", "Battery voltage", "--blue"]], digits: 2 },
+  { id: "bata",  title: "Battery current (A)",      fn: "charger_history", series: [["bat_a", "Battery current", "--red"]], digits: 2 },
+  { id: "power", title: "Solar charge power (W)",   fn: "charger_history", series: [["charge_p", "Solar power", "--blue"]], digits: 0 },
+  { id: "panv",  title: "Solar panel voltage (V)",  fn: "charger_history", series: [["panel_v", "Panel voltage", "--blue"]], digits: 1 },
 ];
+
+// How one value is written in tooltips and tables
+function fmtValue(series, v, digits) {
+  if (series[3]?.onOff) return v === null || v === undefined ? "–" : (v >= 1 ? "on" : "off");
+  return num(v, digits);
+}
 
 function buildCards() {
   const wrap = document.getElementById("charts");
@@ -185,19 +194,19 @@ function fillTable(c, rows) {
   for (const r of [...rows].reverse()) {
     const tr = t.tBodies[0].insertRow();
     tr.insertCell().textContent = fullTime(new Date(r.bucket));
-    for (const [key] of c.series) tr.insertCell().textContent = num(r[key], c.digits);
+    for (const s of c.series) tr.insertCell().textContent = fmtValue(s, r[s[0]], c.digits);
   }
   c.card.querySelector(".table-wrap").replaceChildren(t);
 }
 
 function drawChart(c, rows, range, from, to) {
   const r = RANGES[range];
-  const colors = [css("--series-1"), css("--series-2")];
-  const datasets = c.series.map(([key, label], i) => ({
+  const datasets = c.series.map(([key, label, colorVar, extra]) => ({
     label,
     data: toPoints(rows, key, r.bucketMs),
-    borderColor: colors[i],
-    backgroundColor: colors[i],
+    borderColor: css(colorVar),
+    backgroundColor: css(colorVar),
+    stepped: extra?.onOff ? "middle" : false,   // on/off jumps straight up and down
     borderWidth: 2,
     pointRadius: 0,
     pointHoverRadius: 5,
@@ -219,7 +228,7 @@ function drawChart(c, rows, range, from, to) {
       tooltip: {
         callbacks: {
           title: (items) => fullTime(new Date(items[0].parsed.x)),
-          label: (item) => ` ${item.dataset.label}: ${num(item.parsed.y, c.digits)}`,
+          label: (item) => ` ${item.dataset.label}: ${fmtValue(c.series[item.datasetIndex], item.parsed.y, c.digits)}`,
         },
       },
     },
