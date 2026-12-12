@@ -47,6 +47,29 @@ body { background: #f9f9f9; }
   line-height: 1.4;
 }
 h1 { font-size: 1.4rem; margin: 0 0 4px; }
+
+/* Banner photo. The dark gradient at the bottom keeps the white title readable. */
+.banner {
+  height: 220px;
+  border-radius: 12px;
+  display: flex;
+  align-items: flex-end;
+  padding: 16px 20px;
+  margin-bottom: 10px;
+  background:
+    linear-gradient(to top, rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0) 60%),
+    url("banner.jpg") center 45% / cover no-repeat;
+}
+.banner h1 {
+  color: #ffffff;
+  font-size: 2rem;
+  margin: 0;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+@media (max-width: 600px) {
+  .banner { height: 150px; padding: 12px 14px; }
+  .banner h1 { font-size: 1.4rem; }
+}
 h2 { font-size: 1.1rem; margin: 24px 0 8px; }
 .sub { color: var(--text-secondary); font-size: 0.9rem; margin: 0; }
 footer { margin-top: 24px; }
