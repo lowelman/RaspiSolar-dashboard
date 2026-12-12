@@ -119,7 +119,7 @@ async function loadNow() {
     tile("Max power today", num(chg?.max_p, 0), "W"),
     tile("Charger", chg ? (MPPT_STATES[chg.mppt_state] ?? String(chg.mppt_state)) : "–"),
     tile("Load output", chg?.load_state ?? "–"),
-    tile("Heater", bat?.hmode ?? "–"),
+    tile("Heater", bat ? (bat.hmode === "hon" ? "on" : "off") : "–"),
   );
 
   // status line + stale warning, per sensor
@@ -144,7 +144,7 @@ const css = (name) => getComputedStyle(document.querySelector(".viz-root")).getP
 // Each series: [column, label, color variable from style.css, optional extras]
 // onOff: the column is 0/1 (heater) - drawn as steps and shown as "on"/"off"
 const CHARTS = [
-  { id: "temp",  title: "Battery temperature (°C) and heater (0 = off, 1 = on)", fn: "bat_history", digits: 1,
+  { id: "temp",  title: "Battery temperature (°C) – shaded: heater on", fn: "bat_history", digits: 1,
     series: [["temp1", "Sensor 1", "--green"], ["temp2", "Sensor 2", "--orange"], ["heater", "Heater", "--blue", { onOff: true }]] },
   { id: "batv",  title: "Battery voltage (V)",      fn: "charger_history", series: [["bat_v", "Battery voltage", "--blue"]], digits: 2 },
   { id: "bata",  title: "Battery current (A)",      fn: "charger_history", series: [["bat_a", "Battery current", "--red"]], digits: 2 },
@@ -199,14 +199,56 @@ function fillTable(c, rows) {
   c.card.querySelector(".table-wrap").replaceChildren(t);
 }
 
+// "#338ced" + 0.25 -> "rgba(51,140,237,0.25)" (a see-through version of a color)
+function withAlpha(hex, alpha) {
+  const n = parseInt(hex.replace("#", ""), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+}
+
+// Chart.js plugin: draws a shaded vertical band behind the lines for every time block
+// in which an on/off series (the heater) was on.
+const bandsPlugin = {
+  id: "onOffBands",
+  beforeDatasetsDraw(chart) {
+    const { ctx, chartArea, scales } = chart;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(chartArea.left, chartArea.top, chartArea.width, chartArea.height);
+    ctx.clip();   // never draw outside the plot area
+    for (const ds of chart.data.datasets) {
+      if (!ds.bandMs) continue;
+      ctx.fillStyle = ds.backgroundColor;
+      for (const p of ds.data) {
+        if (p.y < 1) continue;
+        const x1 = scales.x.getPixelForValue(p.x);
+        const x2 = scales.x.getPixelForValue(p.x + ds.bandMs);
+        ctx.fillRect(x1, chartArea.top, Math.max(x2 - x1, 1.5), chartArea.height);   // at least 1.5 px wide, so short "on" periods stay visible
+      }
+    }
+    ctx.restore();
+  },
+};
+
 function drawChart(c, rows, range, from, to) {
   const r = RANGES[range];
-  const datasets = c.series.map(([key, label, colorVar, extra]) => ({
+  const hasBands = c.series.some((s) => s[3]?.onOff);
+  const datasets = c.series.map(([key, label, colorVar, extra]) => (extra?.onOff ? {
+    // on/off series: not drawn as a line, but as shaded bands (see bandsPlugin).
+    // It sits on its own hidden 0..1 scale so it doesn't change the °C axis.
+    label: label + " on",
+    data: toPoints(rows, key, r.bucketMs),   // same points as the lines, so hovering lines up
+    bandMs: r.bucketMs,
+    yAxisID: "bands",
+    backgroundColor: withAlpha(css(colorVar), 0.22),
+    borderColor: withAlpha(css(colorVar), 0.22),
+    showLine: false,
+    pointRadius: 0,
+    pointHoverRadius: 0,
+  } : {
     label,
     data: toPoints(rows, key, r.bucketMs),
     borderColor: css(colorVar),
     backgroundColor: css(colorVar),
-    stepped: extra?.onOff ? "middle" : false,   // on/off jumps straight up and down
     borderWidth: 2,
     pointRadius: 0,
     pointHoverRadius: 5,
@@ -224,11 +266,11 @@ function drawChart(c, rows, range, from, to) {
     parsing: false,
     interaction: { mode: "index", intersect: false },   // hover anywhere on the x-axis
     plugins: {
-      legend: { display: c.series.length > 1, align: "start", labels: { color: ink2, boxWidth: 12, boxHeight: 2 } },
+      legend: { display: c.series.length > 1, align: "start", labels: { color: ink2, boxWidth: 12, boxHeight: hasBands ? 10 : 2 } },
       tooltip: {
         callbacks: {
           title: (items) => fullTime(new Date(items[0].parsed.x)),
-          label: (item) => ` ${item.dataset.label}: ${fmtValue(c.series[item.datasetIndex], item.parsed.y, c.digits)}`,
+          label: (item) => ` ${c.series[item.datasetIndex][1]}: ${fmtValue(c.series[item.datasetIndex], item.parsed.y, c.digits)}`,
         },
       },
     },
@@ -248,11 +290,12 @@ function drawChart(c, rows, range, from, to) {
         grid: { color: grid, drawTicks: false },
         border: { display: false },
       },
+      ...(hasBands ? { bands: { display: false, min: 0, max: 1 } } : {}),
     },
   };
 
   if (charts[c.id]) charts[c.id].destroy();
-  charts[c.id] = new Chart(c.card.querySelector("canvas"), { type: "line", data: { datasets }, options });
+  charts[c.id] = new Chart(c.card.querySelector("canvas"), { type: "line", data: { datasets }, options, plugins: [bandsPlugin] });
 }
 
 async function loadHistory(range) {
